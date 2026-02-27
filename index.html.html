@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Performance TG</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; }
+        
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 10px;
+            width: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .modal-animate {
+            animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .shadow-soft {
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen p-2 md:p-6 text-slate-800">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback } = React;
+
+        // Employee Team Data
+        const TEAM_DATA = {
+            "Team 1": [
+                { id: "MLPR_Wisarut.moo", label: "ดี้" },
+                { id: "MLPR_Phanupong.ko", label: "เป๊ปซี่" },
+                { id: "TG_Wannarat.dou", label: "หมวย" },
+                { id: "MLPR_Thanawat.utt", label: "ปาล์ม" }
+            ],
+            "Team 2": [
+                { id: "MLPR_Patiwet.nua", label: "เบ๊บ" },
+                { id: "TG_Aekkarat.ama", label: "เฟิร์ส" },
+                { id: "MLPR_Oracha.wi", label: "มันแแกว" },
+                { id: "MLPR_Chanokwan.kan", label: "เดีย" },
+                { id: "MLPR_Kanthika.nap", label: "ฟีม" }
+            ],
+            "Team 3": [
+                { id: "MLPR_Phogsakorn.wad", label: "ปอร์" },
+                { id: "TG_Auttapinuya.sin", label: "ฟ้า" },
+                { id: "MLPR_Surachet.th", label: "เป้" },
+                { id: "MLPR_Harumi.ut", label: "มิ" },
+                { id: "MLPR_Phetnarin.yae", label: "เป๋าเป้" }
+            ],
+            "Team 4": [
+                { id: "TG_Maneerat.sae", label: "ป็อป" },
+                { id: "MLPR_Pakkawat.boo", label: "ไอซ์" },
+                { id: "TG_Sitthinon.kae", label: "นิว" },
+                { id: "MLPR_Piyavan.see", label: "ปุ้ก" }
+            ],
+            "Team 5": [
+                { id: "TG_Anon.cha", label: "นนท์" },
+                { id: "MLPR_Siriwan.put", label: "เบียร์" },
+                { id: "MLPR_Atcharaporn.ch", label: "แนน" },
+                { id: "TG_Pakin.pl", label: "ซัน" }
+            ]
+        };
+
+        const ID_TO_LABEL_MAP = Object.values(TEAM_DATA).flat().reduce((acc, emp) => {
+            acc[emp.id] = emp.label;
+            return acc;
+        }, {});
+
+        // Define Buffers (4 hours before/after)
+        const OT_BUFFERS = {
+            'A': { today: [1,2,3,4, 14,15,16,17], nextDay: [] },
+            'B': { today: [9,10,11,12, 22,23], nextDay: [0,1] },
+            'C': { today: [17,18,19,20], nextDay: [6,7,8,9] }
+        };
+
+        const AlertModal = ({ isOpen, message, onClose }) => {
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 modal-animate text-center border-2 border-white/70">
+                        <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-rose-100 mb-4 shadow-sm border border-rose-200">
+                            <svg className="h-7 w-7 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <h3 className="text-xl font-bold text-slate-800 mb-2">แจ้งเตือน</h3>
+                        <p className="text-sm text-slate-600 mb-6 whitespace-pre-line leading-relaxed font-medium">{message}</p>
+                        <button onClick={onClose} className="w-full inline-flex justify-center rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 text-white font-bold py-2.5 px-4 shadow-lg shadow-rose-200 hover:shadow-xl hover:from-rose-600 hover:to-pink-600 transition-all duration-200 active:scale-95">
+                            ตกลง
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [rawData, setRawData] = useState('');
+            const [parsedData, setParsedData] = useState([]);
+            const [individualResults, setIndividualResults] = useState([]); 
+            const [smartShiftTotal, setSmartShiftTotal] = useState(0); 
+            const [copiedIndex, setCopiedIndex] = useState(null);
+            
+            const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+            const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+
+            const [employeeNames, setEmployeeNames] = useState(['', '', '', '', '']); 
+            const [selectedShift, setSelectedShift] = useState('none'); 
+            const [alertState, setAlertState] = useState({ isOpen: false, message: '' });
+
+            const timeSlots = Array.from({ length: 24 }, (_, i) => {
+                const start = i.toString().padStart(2, '0');
+                const end = i === 23 ? '00' : (i + 1).toString().padStart(2, '0');
+                return `${start}-${end}`;
+            });
+
+            const shifts = {
+                'A': { label: 'กะ A (05:00 - 14:00)', startHour: 5, hours: [5,6,7,8,9,10,11,12,13], crossDay: false },
+                'B': { label: 'กะ B (13:00 - 22:00)', startHour: 13, hours: [13,14,15,16,17,18,19,20,21], crossDay: false },
+                'C': { label: 'กะ C (21:00 - 06:00)', startHour: 21, hours: [21,22,23,0,1,2,3,4,5], crossDay: true },
+                'none': { label: 'ไม่ระบุกะ', startHour: 0, hours: Array.from({length: 24}, (_, i) => i), crossDay: false }
+            };
+
+            const formatDateForDisplay = (isoDate) => {
+                if (!isoDate) return "";
+                const parts = isoDate.split('-');
+                if (parts.length === 3) {
+                    const [yyyy, mm, dd] = parts;
+                    return `${dd}/${mm}/${yyyy}`;
+                }
+                return isoDate;
+            };
+
+            const getNextDateString = (isoDate) => {
+                const date = new Date(isoDate);
+                date.setDate(date.getDate() + 1);
+                const dd = String(date.getDate()).padStart(2, '0');
+                const mm = String(date.getMonth() + 1).padStart(2, '0');
+                const yyyy = date.getFullYear();
+                return `${dd}/${mm}/${yyyy}`; 
+            };
+
+            const getDatesInRange = useCallback((startStr, endStr) => {
+                const dates = [];
+                let current = new Date(startStr);
+                const end = new Date(endStr);
+                let limit = 0;
+                while (current <= end && limit < 31) {
+                    dates.push(current.toISOString().split('T')[0]);
+                    current.setDate(current.getDate() + 1);
+                    limit++;
+                }
+                return dates;
+            }, []);
+
+            const dateRange = useMemo(() => getDatesInRange(startDate, endDate), [startDate, endDate, getDatesInRange]);
+
+            const getHourConfig = (hourIndex) => {
+                if (hourIndex === 5 || hourIndex === 13 || hourIndex === 21) {
+                    return { bg: 'bg-red-100', header: 'bg-red-500 text-white font-bold', border: 'border-red-200', label: 'Overlap' };
+                }
+                if (hourIndex >= 6 && hourIndex <= 12) {
+                    return { bg: 'bg-sky-100', header: 'bg-sky-300 text-sky-900', border: 'border-sky-200', label: 'A' };
+                }
+                if (hourIndex >= 14 && hourIndex <= 20) {
+                    return { bg: 'bg-orange-100', header: 'bg-orange-300 text-orange-900', border: 'border-orange-200', label: 'B' };
+                }
+                if (hourIndex >= 22 || hourIndex <= 4) {
+                    return { bg: 'bg-purple-100', header: 'bg-purple-300 text-purple-900', border: 'border-purple-200', label: 'C' };
+                }
+                return { bg: 'bg-slate-50', header: 'bg-slate-300 text-slate-800', border: 'border-slate-200', label: '' };
+            };
+
+            const getDataCellStyle = (shift, hourIdx, cellValue, isNextDay) => {
+                const val = parseFloat((cellValue || "").toString().replace(/,/g, ''));
+                const hasData = !isNaN(val) && val > 0;
+                const defaultStyle = getHourConfig(hourIdx);
+
+                if (shift !== 'none' && hasData) {
+                    const shiftHours = shifts[shift].hours;
+                    const isNormalHour = shiftHours.includes(hourIdx);
+                    
+                    if (!isNormalHour) {
+                        const activeBuffer = isNextDay ? OT_BUFFERS[shift]?.nextDay : OT_BUFFERS[shift]?.today;
+                        const isValidOt = activeBuffer && activeBuffer.includes(hourIdx);
+                        
+                        if (isValidOt) {
+                            // Valid OT (in 4 hr buffer) -> Strong Yellow Highlight
+                            return { 
+                                bg: 'bg-yellow-400', 
+                                border: 'border-yellow-600', 
+                                text: 'text-black font-black ring-1 ring-yellow-600/50 ring-inset shadow-sm' 
+                            };
+                        } else {
+                            // Data exists completely outside normal shift AND outside OT buffer -> Soft Yellow Highlight
+                            // This makes extra unwanted data "เด่นสายตา" as requested, without including it in calculation
+                            return { 
+                                bg: 'bg-yellow-100', 
+                                border: 'border-yellow-300', 
+                                text: 'text-yellow-800 font-bold' 
+                            };
+                        }
+                    }
+                }
+
+                return {
+                    bg: defaultStyle.bg,
+                    border: defaultStyle.border,
+                    text: isZero(cellValue) || cellValue === '-' ? 'text-slate-300 font-normal' : 'text-slate-900 font-extrabold'
+                };
+            };
+
+            const parseLineToData = (line, nameFilter) => {
+                let cols = line.split('\t');
+                if (cols.length < 2 && line.includes(',')) cols = line.split(',');
+                cols = cols.map(c => c.trim());
+                
+                let dataCols = [];
+                let foundName = "-";
+                
+                if (nameFilter && nameFilter.trim() !== "") {
+                    const nameIndex = cols.findIndex(c => c.toLowerCase().includes(nameFilter.trim().toLowerCase()));
+                    if (nameIndex !== -1) {
+                        foundName = cols[nameIndex];
+                        dataCols = cols.slice(nameIndex + 1);
+                    } else {
+                        return null; 
+                    }
+                } else {
+                    return null; 
+                }
+
+                let hourly = Array(24).fill(0);
+                dataCols.forEach((val, idx) => {
+                    if (idx < 24) {
+                        const num = parseFloat((val || "0").replace(/,/g, ''));
+                        hourly[idx] = isNaN(num) ? 0 : num;
+                    }
+                });
+                return { name: foundName, hourly };
+            };
+
+            const processData = useCallback((text, datesArr, namesArr, shiftVal) => {
+                if (!text || !text.trim()) {
+                    setParsedData([]);
+                    setSmartShiftTotal(0);
+                    setIndividualResults([]);
+                    return;
+                }
+
+                const rows = text.trim().split(/\r?\n/);
+                const shiftConfig = shifts[shiftVal] || shifts['none'];
+                const hasDatesInContent = /\d{2}\/\d{2}\/\d{4}/.test(text);
+
+                const activeNames = namesArr.filter(n => n.trim() !== "");
+                if (activeNames.length === 0) {
+                     setParsedData([]);
+                     return;
+                }
+
+                let newTableRows = [];
+                let totalShiftSum = 0; 
+                let calculatedResults = [];
+
+                activeNames.forEach((targetName, index) => {
+                    let actualName = targetName;
+                    let personDatesData = {};
+                    let personOverallTotal = 0;
+
+                    datesArr.forEach((dateVal, dIndex) => {
+                        const displayDate = formatDateForDisplay(dateVal); 
+                        const nextDateDisplay = getNextDateString(dateVal);
+                        
+                        let todayRow = null;
+                        let todayHourly = Array(24).fill(0);
+                        
+                        const todayLine = rows.find(r => 
+                            r.includes(displayDate) && 
+                            r.toLowerCase().includes(targetName.toLowerCase())
+                        );
+
+                        if (todayLine) {
+                            const parsed = parseLineToData(todayLine, targetName);
+                            if (parsed) {
+                                todayRow = parsed;
+                                todayHourly = parsed.hourly;
+                                actualName = parsed.name;
+                            }
+                        }
+
+                        // Use object structure to keep track of isNextDay cleanly
+                        if (todayRow) {
+                            const totalDay = todayHourly.reduce((a, b) => a + b, 0);
+                            newTableRows.push({
+                                isNextDay: false,
+                                seqNum: dIndex === 0 ? (index + 1).toString() : "",
+                                data: [
+                                    displayDate, 
+                                    dIndex === 0 ? (index + 1).toString() : "", 
+                                    actualName, 
+                                    ...todayHourly, 
+                                    totalDay.toLocaleString()
+                                ]
+                            });
+                        } else if (hasDatesInContent) {
+                            newTableRows.push({
+                                isNextDay: false,
+                                seqNum: dIndex === 0 ? (index + 1).toString() : "",
+                                data: [
+                                    displayDate, 
+                                    dIndex === 0 ? (index + 1).toString() : "", 
+                                    targetName + " (ไม่พบข้อมูล)", 
+                                    ...Array(24).fill("-"), 
+                                    "0"
+                                ]
+                            });
+                        }
+
+                        let personDailyShiftTotal = 0;
+                        let personDailyOtTotal = 0;
+                        let nextDayFound = false;
+                        let nextDayRowData = null; 
+
+                        if (shiftConfig.crossDay) {
+                            const todaySum = shiftConfig.hours
+                                .filter(h => h >= 21)
+                                .reduce((sum, h) => sum + todayHourly[h], 0);
+                            
+                            let nextDaySum = 0;
+                            const nextDayLine = rows.find(r => 
+                                r.includes(nextDateDisplay) && 
+                                r.toLowerCase().includes(targetName.toLowerCase())
+                            );
+                            
+                            let parsedNext = null;
+                            if (nextDayLine) {
+                                parsedNext = parseLineToData(nextDayLine, targetName);
+                                if (parsedNext) {
+                                    nextDayRowData = parsedNext.hourly; 
+                                    nextDaySum = shiftConfig.hours
+                                        .filter(h => h < 6)
+                                        .reduce((sum, h) => sum + parsedNext.hourly[h], 0);
+                                    nextDayFound = true;
+                                    
+                                    if (!todayRow) actualName = parsedNext.name;
+
+                                    const totalNext = parsedNext.hourly.reduce((a, b) => a + b, 0);
+                                    newTableRows.push({
+                                        isNextDay: true,
+                                        seqNum: "",
+                                        data: [
+                                            nextDateDisplay,
+                                            "", 
+                                            parsedNext.name,
+                                            ...parsedNext.hourly,
+                                            totalNext.toLocaleString()
+                                        ]
+                                    });
+                                }
+                            } else if (hasDatesInContent) {
+                                newTableRows.push({
+                                    isNextDay: true,
+                                    seqNum: "",
+                                    data: [
+                                        nextDateDisplay, 
+                                        "", 
+                                        targetName + " (ไม่พบข้อมูลวันถัดไป)", 
+                                        ...Array(24).fill("-"), 
+                                        "0"
+                                    ]
+                                });
+                            }
+                            personDailyShiftTotal = todaySum + nextDaySum;
+                        } else {
+                            personDailyShiftTotal = shiftConfig.hours.reduce((sum, h) => sum + todayHourly[h], 0);
+                            nextDayFound = true; 
+                        }
+
+                        if (shiftVal !== 'none' && OT_BUFFERS[shiftVal]) {
+                            const todayBuffer = OT_BUFFERS[shiftVal].today;
+                            const nextDayBuffer = OT_BUFFERS[shiftVal].nextDay;
+                            
+                            // Check valid OT on the first day
+                            todayBuffer.forEach(h => {
+                                if (todayHourly[h] > 0) personDailyOtTotal += todayHourly[h];
+                            });
+
+                            // Check valid OT on the next day (Only applicable if shift crosses day OR if we check B's 00:00-01:00)
+                            if (nextDayBuffer.length > 0) {
+                                // For Shift B, we need the next day's row just to check 00:00-01:00 OT, even though it's not a crossDay shift
+                                if (!nextDayRowData && !shiftConfig.crossDay) {
+                                    const nextDayLineExtra = rows.find(r => 
+                                        r.includes(nextDateDisplay) && 
+                                        r.toLowerCase().includes(targetName.toLowerCase())
+                                    );
+                                    if (nextDayLineExtra) {
+                                        const parsedNextExtra = parseLineToData(nextDayLineExtra, targetName);
+                                        if (parsedNextExtra) nextDayRowData = parsedNextExtra.hourly;
+                                    }
+                                }
+
+                                if (nextDayRowData) {
+                                    nextDayBuffer.forEach(h => {
+                                        if (nextDayRowData[h] > 0) personDailyOtTotal += nextDayRowData[h];
+                                    });
+                                }
+                            }
+                        }
+
+                        let grandDailyTotal = personDailyShiftTotal + personDailyOtTotal;
+                        
+                        personDatesData[dateVal] = {
+                            total: personDailyShiftTotal,
+                            otTotal: personDailyOtTotal,
+                            grandTotal: grandDailyTotal,
+                            missingToday: !todayRow,
+                            isCrossDay: shiftConfig.crossDay,
+                            foundNextDay: nextDayFound
+                        };
+                        
+                        personOverallTotal += grandDailyTotal;
+                    });
+
+                    totalShiftSum += personOverallTotal;
+
+                    calculatedResults.push({
+                        id: targetName,
+                        name: ID_TO_LABEL_MAP[targetName] || actualName,
+                        dates: personDatesData,
+                        overallTotal: personOverallTotal
+                    });
+                });
+
+                setParsedData(newTableRows);
+                setSmartShiftTotal(totalShiftSum);
+                setIndividualResults(calculatedResults);
+
+            }, []);
+
+            const handlePaste = (e) => {
+                let text = e.target.value;
+                setRawData(text);
+                processData(text, dateRange, employeeNames, selectedShift);
+            };
+
+            const handleNameChange = (index, value) => {
+                const newNames = [...employeeNames];
+                newNames[index] = value;
+                setEmployeeNames(newNames);
+            };
+
+            const handleSelectTeam = (teamName) => {
+                const members = TEAM_DATA[teamName].map(m => m.id);
+                // Ensure array has 5 elements to match the 5 inputs
+                while (members.length < 5) {
+                    members.push('');
+                }
+                setEmployeeNames(members.slice(0, 5));
+            };
+
+            const handleCopy = (value, identifier) => {
+                const textToCopy = value.toString();
+                const textArea = document.createElement("textarea");
+                textArea.value = textToCopy;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    setCopiedIndex(identifier);
+                    setTimeout(() => setCopiedIndex(null), 1500); 
+                } catch (err) {
+                    console.error('Copy failed', err);
+                }
+                document.body.removeChild(textArea);
+            };
+
+            useEffect(() => {
+                if (rawData) {
+                    const timer = setTimeout(() => {
+                        processData(rawData, dateRange, employeeNames, selectedShift);
+                    }, 500);
+                    return () => clearTimeout(timer);
+                }
+            }, [employeeNames, rawData, dateRange, selectedShift, processData]);
+
+            useEffect(() => {
+                if (new Date(startDate) > new Date(endDate)) {
+                    setEndDate(startDate);
+                }
+            }, [startDate, endDate]);
+
+            const clearData = () => {
+                setRawData('');
+                setParsedData([]);
+                setAlertState({ isOpen: false, message: '' });
+                setSmartShiftTotal(0);
+                setIndividualResults([]);
+                setEmployeeNames(['', '', '', '', '']); 
+            };
+
+            const isZero = (val) => val === '0' || val === 0 || val === '0.00' || val === '-' || val === '0.0';
+
+            return (
+                <div className="max-w-[98%] mx-auto bg-white shadow-soft rounded-3xl flex flex-col border border-slate-300 my-4 md:my-8">
+                    <AlertModal isOpen={alertState.isOpen} message={alertState.message} onClose={() => setAlertState({ ...alertState, isOpen: false })} />
+
+                    {/* Header */}
+                    <div className="bg-gradient-to-r from-blue-200 via-indigo-200 to-purple-200 p-5 shrink-0 border-b border-white/50 rounded-t-3xl">
+                        <div className="flex justify-between items-center mb-5">
+                            <h1 className="text-xl md:text-2xl font-bold flex items-center gap-3 text-slate-800">
+                                <span className="bg-white p-2 rounded-xl shadow-sm text-purple-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                </span>
+                                <span>Performance TG</span>
+                            </h1>
+                            <button 
+                                onClick={clearData} 
+                                className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-lg shadow-rose-200 transition-all hover:shadow-rose-300 flex items-center gap-2 border border-rose-600"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                                ล้างข้อมูล
+                            </button>
+                        </div>
+
+                        <div className="bg-white/80 backdrop-blur-md p-4 rounded-2xl border border-white/60 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-6">
+                            <div className="md:col-span-4 space-y-4">
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-slate-600 text-xs font-bold mb-1.5 uppercase tracking-wider">เริ่มวันที่</label>
+                                        <input 
+                                            type="date" 
+                                            value={startDate} 
+                                            onChange={(e) => setStartDate(e.target.value)} 
+                                            className="w-full p-2.5 text-slate-800 rounded-xl border border-slate-300 focus:border-purple-400 focus:ring-2 focus:ring-purple-200 outline-none font-bold bg-white transition-all hover:border-purple-300 shadow-sm" 
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-slate-600 text-xs font-bold mb-1.5 uppercase tracking-wider">ถึงวันที่</label>
+                                        <input 
+                                            type="date" 
+                                            value={endDate} 
+                                            onChange={(e) => setEndDate(e.target.value)} 
+                                            min={startDate}
+                                            className="w-full p-2.5 text-slate-800 rounded-xl border border-slate-300 focus:border-purple-400 focus:ring-2 focus:ring-purple-200 outline-none font-bold bg-white transition-all hover:border-purple-300 shadow-sm" 
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-slate-600 text-xs font-bold mb-1.5 uppercase tracking-wider">3. เลือกกะ</label>
+                                    <div className="relative">
+                                        <select 
+                                            value={selectedShift} 
+                                            onChange={(e) => setSelectedShift(e.target.value)} 
+                                            className="w-full p-2.5 text-slate-800 rounded-xl border border-slate-300 focus:border-purple-400 focus:ring-2 focus:ring-purple-200 outline-none bg-white font-bold appearance-none cursor-pointer hover:border-purple-300 shadow-sm"
+                                        >
+                                            {Object.entries(shifts).map(([key, config]) => (
+                                                <option key={key} value={key}>{config.label}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="md:col-span-8 bg-slate-100 p-4 rounded-xl border border-slate-200 flex flex-col justify-center">
+                                <div className="flex flex-wrap justify-between items-center mb-3 gap-2">
+                                    <label className="block text-slate-600 text-xs font-bold uppercase tracking-wider">2. เลือกรายชื่อพนักงาน (สูงสุด 5 ท่าน)</label>
+                                    <div className="flex gap-1.5 items-center">
+                                        <span className="text-[10px] text-slate-500 font-bold uppercase">เลือกยกทีม:</span>
+                                        {Object.keys(TEAM_DATA).map(teamName => (
+                                            <button
+                                                key={teamName}
+                                                onClick={() => handleSelectTeam(teamName)}
+                                                className="px-2 py-1 bg-indigo-100 border border-indigo-200 hover:bg-indigo-500 hover:text-white text-indigo-700 text-[10px] font-bold rounded-md transition-all shadow-sm active:scale-95"
+                                            >
+                                                {teamName}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {employeeNames.map((name, idx) => (
+                                        <div key={idx} className="relative group">
+                                            <span className="absolute left-3 top-2.5 text-indigo-500 text-xs font-bold">{idx + 1}.</span>
+                                            <select 
+                                                value={name}
+                                                onChange={(e) => handleNameChange(idx, e.target.value)}
+                                                className="w-full pl-8 p-2 text-sm text-slate-800 rounded-xl border border-slate-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 outline-none bg-white font-semibold appearance-none cursor-pointer transition-all hover:border-indigo-300 shadow-sm"
+                                            >
+                                                <option value="">-- เลือกพนักงาน --</option>
+                                                {Object.entries(TEAM_DATA).map(([teamName, members]) => (
+                                                    <optgroup key={teamName} label={teamName} className="font-bold text-slate-600 bg-slate-50">
+                                                        {members.map(member => (
+                                                            <option key={member.id} value={member.id} className="text-slate-800 font-medium bg-white">{member.label}</option>
+                                                        ))}
+                                                    </optgroup>
+                                                ))}
+                                            </select>
+                                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 group-hover:text-indigo-500 transition-colors">
+                                                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
+                                                </svg>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Matrix Summary Table */}
+                    {parsedData.length > 0 && selectedShift !== 'none' && (
+                        <div className="bg-gradient-to-br from-white to-slate-100 border border-slate-300 p-5 mx-6 mt-6 shadow-sm rounded-2xl flex flex-col shrink-0 animate-pulse-once">
+                            <div className="flex flex-wrap justify-between items-center mb-4 border-b border-slate-200 pb-3">
+                                <div>
+                                    <h3 className="text-slate-800 font-extrabold text-lg flex items-center gap-2">
+                                        <span className="w-2 h-6 bg-indigo-500 rounded-full"></span>
+                                        สรุปผลลัพธ์รายบุคคล (ยอดรวมสุทธิ รวม OT)
+                                    </h3>
+                                    <p className="text-xs text-slate-500 mt-1 ml-4 font-semibold flex items-center gap-2">
+                                        <span>{shifts[selectedShift].label}</span>
+                                        <span className="bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded border border-yellow-200">สีเหลือง = มีข้อมูลนอกเวลา</span>
+                                    </p>
+                                </div>
+                                <div className="text-right bg-indigo-100 px-4 py-2 rounded-xl border border-indigo-200">
+                                    <span className="text-xs text-indigo-700 uppercase font-bold tracking-wide block mb-1">รวมทั้งหมด (ทุกวัน+ทุกคน)</span>
+                                    <span className="text-2xl font-black text-indigo-800">{smartShiftTotal.toLocaleString()}</span>
+                                </div>
+                            </div>
+                            
+                            <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="bg-slate-200 text-slate-700 uppercase font-bold text-xs">
+                                        <tr>
+                                            <th className="px-4 py-3 border-b border-slate-300">พนักงาน</th>
+                                            {dateRange.map((d, idx) => (
+                                                <th key={idx} className="px-4 py-3 border-b border-l border-slate-300 text-center min-w-[100px]">
+                                                    {formatDateForDisplay(d)}
+                                                </th>
+                                            ))}
+                                            <th className="px-4 py-3 border-b border-l-2 border-indigo-300 bg-indigo-50 text-indigo-800 text-center">รวมสุทธิ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="bg-white">
+                                        {individualResults.map((person, pIdx) => (
+                                            <tr key={pIdx} className="hover:bg-slate-50 border-b border-slate-100 transition-colors">
+                                                <td 
+                                                    onClick={() => {
+                                                        const rowData = dateRange.map(d => person.dates[d].grandTotal).join('\t');
+                                                        handleCopy(rowData, `row-${person.id}`);
+                                                    }}
+                                                    className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap cursor-pointer relative group hover:bg-slate-200 transition-colors"
+                                                    title="คลิกเพื่อคัดลอกยอดทั้งหมดของพนักงานไปวางในแนวนอน"
+                                                >
+                                                    <div className="flex items-center justify-between">
+                                                        <span>{person.name.split(' ')[0]}</span>
+                                                        <span className="text-[10px] bg-slate-300 text-slate-600 px-1.5 py-0.5 rounded-md font-bold opacity-0 group-hover:opacity-100 transition-opacity ml-2">Copy All</span>
+                                                    </div>
+                                                    {copiedIndex === `row-${person.id}` && (
+                                                        <div className="absolute inset-0 flex items-center justify-center bg-emerald-500/90 text-white text-xs font-bold rounded animate-fade-in z-10">
+                                                            Copied!
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                
+                                                {dateRange.map((d, dIdx) => {
+                                                    const dayData = person.dates[d];
+                                                    const cellId = `${person.id}-${d}`;
+                                                    const isMissing = dayData.missingToday && !dayData.foundNextDay;
+                                                    const hasOt = dayData.otTotal > 0;
+                                                    
+                                                    // Highlight Cell if it has OT!
+                                                    let cellBgClass = 'bg-white hover:bg-indigo-50';
+                                                    let cellTextClass = 'text-slate-700';
+
+                                                    if (isMissing) {
+                                                        cellBgClass = 'bg-red-50/50 hover:bg-red-50';
+                                                        cellTextClass = 'text-red-400';
+                                                    } else if (hasOt) {
+                                                        cellBgClass = 'bg-yellow-100 hover:bg-yellow-200';
+                                                        cellTextClass = 'text-yellow-900';
+                                                    }
+                                                    
+                                                    return (
+                                                        <td 
+                                                            key={dIdx} 
+                                                            onClick={() => handleCopy(dayData.grandTotal, cellId)}
+                                                            className={`px-4 py-3 border-l border-slate-100 text-center cursor-pointer relative group transition-all ${cellBgClass} ${cellTextClass}`}
+                                                        >
+                                                            <div className="font-bold text-lg">{dayData.grandTotal.toLocaleString()}</div>
+                                                            {hasOt && <div className="text-[10px] text-yellow-600 font-bold">(รวม OTแล้ว)</div>}
+                                                            {isMissing && <div className="text-[10px] text-red-500 font-medium">ไม่มีข้อมูล</div>}
+                                                            
+                                                            <div className="absolute inset-0 border-2 border-transparent group-hover:border-indigo-300 rounded pointer-events-none transition-colors"></div>
+                                                            
+                                                            {copiedIndex === cellId && (
+                                                                <div className="absolute inset-0 flex items-center justify-center bg-emerald-500/90 text-white text-xs font-bold rounded animate-fade-in z-10">
+                                                                    Copied!
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
+                                                
+                                                <td 
+                                                    onClick={() => handleCopy(person.overallTotal, `total-${person.id}`)}
+                                                    className="px-4 py-3 border-l-2 border-indigo-100 bg-indigo-50/30 text-center cursor-pointer relative group hover:bg-indigo-100 transition-colors"
+                                                >
+                                                    <div className="font-black text-xl text-indigo-700">{person.overallTotal.toLocaleString()}</div>
+                                                    
+                                                    {copiedIndex === `total-${person.id}` && (
+                                                        <div className="absolute inset-0 flex items-center justify-center bg-emerald-500/90 text-white text-xs font-bold rounded animate-fade-in z-10">
+                                                            Copied!
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Input Area */}
+                    <div className={`mx-6 mt-6 p-1 bg-white rounded-2xl border border-slate-300 shadow-sm transition-all duration-300 ${parsedData.length > 0 ? 'h-32' : 'h-48'}`}>
+                        <div className="bg-slate-200/50 rounded-xl h-full p-4 relative group">
+                            <label className="absolute top-3 left-4 text-slate-500 text-xs font-bold bg-transparent px-2 uppercase tracking-wide group-focus-within:text-indigo-600 transition-colors">
+                                วางข้อมูลที่นี่ (Ctrl+V)
+                            </label>
+                            <textarea
+                                className="w-full h-full bg-transparent border-none outline-none resize-none text-sm font-mono text-slate-800 placeholder-slate-400 pt-6 custom-scrollbar"
+                                placeholder={employeeNames.some(n=>n) ? `ระบบพร้อมดึงข้อมูลสำหรับ ${employeeNames.filter(n=>n).length} ท่านแล้ว...` : "กรุณาเลือกรายชื่อพนักงานก่อนนะครับ..."}
+                                value={rawData}
+                                onChange={handlePaste}
+                            ></textarea>
+                        </div>
+                    </div>
+
+                    {/* Legend */}
+                    <div className="flex flex-wrap gap-4 px-8 mt-4 text-[11px] font-bold text-slate-600 uppercase tracking-wide">
+                        <div className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-purple-300 border border-purple-400 block shadow-sm"></span> กะ C (21:00-06:00)</div>
+                        <div className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-sky-300 border border-sky-400 block shadow-sm"></span> กะ A (05:00-14:00)</div>
+                        <div className="flex items-center gap-1.5"><span className="w-4 h-4 rounded bg-orange-300 border border-orange-400 block shadow-sm"></span> กะ B (13:00-22:00)</div>
+                        <div className="flex items-center gap-1.5 text-red-600"><span className="w-4 h-4 rounded bg-red-500 border border-red-600 block shadow-sm"></span> Overlap</div>
+                        <div className="flex items-center gap-1.5 text-yellow-600"><span className="w-4 h-4 rounded bg-yellow-400 border border-yellow-600 block shadow-sm"></span> ช่วง OT (+/- 4 ชม.)</div>
+                        <div className="flex items-center gap-1.5 text-slate-400"><span className="w-4 h-4 rounded bg-yellow-100 border border-yellow-300 block shadow-sm"></span> ข้อมูลนอกเวลา (ไม่นำมาคำนวณ)</div>
+                    </div>
+
+                    {/* Table */}
+                    <div className="overflow-auto custom-scrollbar bg-white mx-6 mb-6 mt-4 rounded-2xl border-2 border-slate-200 shadow-sm relative h-[65vh]">
+                        {parsedData.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-4">
+                                <div className="p-6 bg-slate-100 rounded-full border border-slate-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                </div>
+                                <p className="text-lg font-medium">รอข้อมูล...</p>
+                            </div>
+                        ) : (
+                            <table className="w-full border-collapse text-xs whitespace-nowrap">
+                                <thead className="sticky top-0 z-10 shadow-md">
+                                    <tr>
+                                        <th className="p-3 text-center font-bold min-w-[90px] bg-slate-300 text-slate-800 border-b-2 border-slate-300">วันที่</th>
+                                        <th className="p-3 text-center font-bold min-w-[50px] bg-slate-300 text-slate-800 border-b-2 border-slate-300">ลำดับ</th>
+                                        <th className="p-3 text-left pl-4 font-bold min-w-[140px] bg-slate-300 text-slate-800 border-b-2 border-slate-300">พนักงาน</th>
+                                        {timeSlots.map((time, idx) => {
+                                            const config = getHourConfig(idx);
+                                            return (
+                                                <th key={idx} className={`p-2 text-center font-bold min-w-[45px] ${config.header} border-b-2 border-white/30`}>
+                                                    {time}
+                                                </th>
+                                            );
+                                        })}
+                                        <th className="p-3 text-center font-bold min-w-[80px] bg-slate-300 text-slate-800 border-b-2 border-slate-300">รวมรายวัน</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {parsedData.map((rowObj, rIdx) => {
+                                        const row = rowObj.data;
+                                        const isNextDayRow = rowObj.isNextDay;
+                                        
+                                        // Row Grouping Logic
+                                        let personRowBg = 'bg-white';
+                                        if (rIdx > 0) {
+                                            const seqNum = rowObj.seqNum;
+                                            if (seqNum !== "") {
+                                                personRowBg = parseInt(seqNum) % 2 === 0 ? 'bg-slate-50' : 'bg-white';
+                                            } else {
+                                                for(let i=rIdx-1; i>=0; i--){
+                                                    if(parsedData[i].seqNum !== "") {
+                                                        personRowBg = parseInt(parsedData[i].seqNum) % 2 === 0 ? 'bg-slate-50' : 'bg-white';
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        return (
+                                            <tr key={rIdx} className={`border-b border-slate-200 transition-colors hover:bg-slate-100`}>
+                                                <td className={`p-2 text-center font-bold text-slate-700 border-r border-slate-200 ${personRowBg}`}>{row[0]}</td>
+                                                <td className={`p-2 text-center text-slate-500 font-black text-sm border-r border-slate-200 ${personRowBg}`}>{row[1]}</td>
+                                                <td className={`p-2 text-left pl-4 font-bold border-r border-slate-200 ${isNextDayRow ? 'text-slate-400 italic' : 'text-slate-800'} ${personRowBg}`}>
+                                                    {isNextDayRow && <span className="mr-2 text-slate-300">↳</span>}
+                                                    {row[2]}
+                                                </td>
+                                                {row.slice(3, 27).map((cell, cIdx) => {
+                                                    const cellStyle = getDataCellStyle(selectedShift, cIdx, cell, isNextDayRow);
+                                                    return (
+                                                        <td key={cIdx} className={`p-2 text-right ${cellStyle.bg} ${cellStyle.border} border-r border-dashed ${cellStyle.text}`}>
+                                                            {cell}
+                                                        </td>
+                                                    );
+                                                })}
+                                                <td className="p-2 text-right font-black bg-emerald-100 text-emerald-800 border-l-2 border-emerald-200">
+                                                    {row[27]} 
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                    
+                    <div className="mx-8 mb-4 flex justify-between items-center text-[10px] text-slate-500 font-medium">
+                        <span>รายการแถวที่แสดง: {parsedData.length}</span>
+                        <span>*ตารางสรุปผลลัพธ์คำนวณรวมข้อมูลในกะและ OT จากช่องสีเหลืองเรียบร้อยแล้ว</span>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
